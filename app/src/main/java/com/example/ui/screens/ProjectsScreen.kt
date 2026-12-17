@@ -205,6 +205,14 @@ fun ProjectsScreen(
                             Icon(Icons.Filled.Refresh, contentDescription = "Actualizar lista de apps")
                         }
                     }
+                    val moddableCount = installedApps.count { it.moddability.status == ModdabilityStatus.MODDABLE }
+                    val blockedCount = installedApps.size - moddableCount
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "$moddableCount modificables • $blockedCount con alerta roja (sistema/split/protegidas)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 if (isScanningApps) {

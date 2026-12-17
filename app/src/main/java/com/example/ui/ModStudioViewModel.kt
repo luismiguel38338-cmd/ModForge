@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -113,6 +114,43 @@ class ModStudioViewModel(application: Application) : AndroidViewModel(applicatio
             runCatching {
                 repository.getSigningIdentity(prefs.signerCommonName, prefs.signerOrganization)
             }.onSuccess { _signingIdentity.value = it }
+        }
+        viewModelScope.launch {
+            val existing = repository.observeAllProjects().first()
+            if (existing.isEmpty() && !prefsRepository.isInitialSeedDone()) {
+                runCatching {
+                    val (project, analysis) = repository.createSandboxProject()
+                    repository.saveTextEditPatch(
+                        project = project,
+                        title = "Monedas y Velocidad Mod",
+                        description = "Ajusta monedas iniciales y activa skins en assets/game_config.json",
+                        targetEntryPath = "assets/game_config.json",
+                        editedText = """
+                            {
+                              "gameTitle": "PixelQuest ModForge Edition",
+                              "difficulty": "custom",
+                              "startingCoins": 99999,
+                              "playerSpeedMultiplier": 1.35,
+                              "unlockAllSkins": true
+                            }
+                        """.trimIndent()
+                    )
+                    repository.saveManifestOverridePatch(
+                        project = project,
+                        newAppLabel = "PixelQuest Mod",
+                        newPackageName = "com.sandbox.pixelquest.mod",
+                        newVersionName = "1.4.2-MOD"
+                    )
+                    prefsRepository.markInitialSeedDone()
+                    _selectedProjectId.value = project.id
+                    _activeAnalysis.value = analysis
+                }
+            } else if (existing.isNotEmpty() && _selectedProjectId.value == null) {
+                val first = existing.first()
+                _selectedProjectId.value = first.id
+                runCatching { repository.loadAnalysisForProject(first) }
+                    .onSuccess { _activeAnalysis.value = it }
+            }
         }
         refreshInstalledApps()
     }

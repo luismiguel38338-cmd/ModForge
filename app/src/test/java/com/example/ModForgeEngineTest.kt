@@ -26,6 +26,72 @@ import java.util.zip.ZipFile
 class ModForgeEngineTest {
 
     @Test
+    fun `real compiled debug apk can be analyzed patched and recompiled without failing`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val realApk = File("build/outputs/apk/debug/app-debug.apk").let {
+            if (it.exists()) it else File("app/build/outputs/apk/debug/app-debug.apk")
+        }
+        assertTrue("Expected real debug APK at ${realApk.absolutePath}", realApk.exists())
+
+        val tempDir = File(context.cacheDir, "real_apk_test_${System.currentTimeMillis()}").apply { mkdirs() }
+        val outApk = File(tempDir, "real_modded.apk")
+
+        val analyzer = ApkAnalyzer(context)
+        val analysis = analyzer.analyzeApk(realApk, tempDir)
+        assertEquals("com.aistudio.modforge.vxqrkt", analysis.packageName)
+        assertEquals(ModdabilityStatus.MODDABLE, analysis.moddability.status)
+        assertTrue(analysis.entries.isNotEmpty())
+
+        val patches = listOf(
+            ModPatchEntity(
+                id = 10L,
+                projectId = 1L,
+                title = "Identidad Mod Real",
+                description = "Cambia nombre y versión en AndroidManifest.xml real",
+                type = PatchType.MANIFEST_OVERRIDE,
+                targetEntryPath = "AndroidManifest.xml",
+                textPayload = """{"appLabel":"ModForge Pro","packageName":"com.aistudio.modforge.modded","versionName":"2.0-MOD"}"""
+            ),
+            ModPatchEntity(
+                id = 11L,
+                projectId = 1L,
+                title = "Inject Mod Asset",
+                description = "Add custom mod metadata",
+                type = PatchType.ADD_FILE,
+                targetEntryPath = "assets/mod_info.json",
+                localPayloadPath = File(tempDir, "mod_info.json").apply {
+                    writeText("""{"moddedBy":"ModForge"}""")
+                }.absolutePath
+            )
+        )
+
+        val signer = ApkSignerAndBuilder(context)
+        val result = signer.buildAndSignApk(
+            baseApk = realApk,
+            outputApk = outApk,
+            patches = patches,
+            onLog = {}
+        )
+
+        assertTrue(outApk.exists() && outApk.length() > 100_000L)
+        assertEquals(2, result.appliedPatchesCount)
+
+        ZipFile(outApk).use { zip ->
+            val manifestBytes = zip.getInputStream(zip.getEntry("AndroidManifest.xml")).readBytes()
+            val parsed = AxmlParser.parse(manifestBytes)
+            assertEquals("com.aistudio.modforge.modded", parsed.packageName)
+            assertEquals("2.0-MOD", parsed.versionName)
+            assertEquals("ModForge Pro", parsed.appLabelRaw)
+            assertTrue(zip.getEntry("assets/mod_info.json") != null)
+            assertTrue(zip.getEntry("META-INF/MANIFEST.MF") != null)
+            assertTrue(zip.getEntry("META-INF/CERT.SF") != null)
+            assertTrue(zip.getEntry("META-INF/CERT.RSA") != null)
+        }
+
+        tempDir.deleteRecursively()
+    }
+
+    @Test
     fun `sandbox apk generation manifest override patching and v1 v2 signing succeed`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tempDir = File(context.cacheDir, "test_engine_${System.currentTimeMillis()}").apply { mkdirs() }
@@ -84,7 +150,6 @@ class ModForgeEngineTest {
         assertTrue(outApk.exists() && outApk.length() > 0L)
         assertEquals(3, buildRes.appliedPatchesCount)
 
-        // Verify JAR v1 entries, patched JSON, and binary AXML manifest rewrite
         ZipFile(outApk).use { zip ->
             assertTrue(zip.getEntry("META-INF/MANIFEST.MF") != null)
             assertTrue(zip.getEntry("META-INF/CERT.SF") != null)
@@ -99,7 +164,6 @@ class ModForgeEngineTest {
             assertEquals("PixelQuest Modded", parsedManifest.appLabelRaw)
         }
 
-        // Verify APK Sig Block 42 magic exists inside output APK
         val apkBytes = outApk.readBytes()
         val magic = "APK Sig Block 42".toByteArray(Charsets.US_ASCII)
         val hasV2Magic = apkBytes.indices.any { i ->
@@ -108,12 +172,10 @@ class ModForgeEngineTest {
         }
         assertTrue("Expected APK Sig Block 42 magic", hasV2Magic)
 
-        // Verify recipe round-trip
         val json = ModRecipeSerializer.exportRecipeJson("Test", "com.sandbox.pixelquest", "1.4.2", patches)
         val imported = ModRecipeSerializer.importRecipeJson(json, 99L, File(tempDir, "imported"))
         assertEquals(3, imported.size)
 
-        // Verify red alert detection on protected / split APKs
         val scanner = InstalledAppsScanner(context)
         val protectedReport = scanner.evaluateApkFile(
             apkFile = baseApk,

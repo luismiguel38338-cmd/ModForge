@@ -593,22 +593,8 @@ class ApkSignerAndBuilder(private val context: Context) {
             .generateCertificate(certDer.inputStream()).publicKey.encoded
         val pubKeyField = lengthPrefixed(pubKeyEncoded)
 
-        // Measure exact signingBlock size first using a dummy 32-byte digest
-        val dummyDigest = ByteArray(32)
-        val dummyBlock = buildV2SigningBlock(
-            apkDigest = dummyDigest,
-            algoId = algoIdRsaSha256,
-            certsField = certsField,
-            attrsField = attrsField,
-            pubKeyField = pubKeyField,
-            privateKey = privateKey
-        )
-
-        val updatedEocd = eocdBytes.copyOf()
-        val newCdOffset = (cdOffset + dummyBlock.size).toInt()
-        ByteBuffer.wrap(updatedEocd).order(ByteOrder.LITTLE_ENDIAN).putInt(16, newCdOffset)
-
-        val finalDigest = finalizeV2Digest(entryChunkDigests, cdSection, updatedEocd)
+        // Per APK Signature Scheme v2 spec, EOCD is digested with CD offset = APK Signing Block start (original cdOffset)
+        val finalDigest = finalizeV2Digest(entryChunkDigests, cdSection, eocdBytes)
         val finalSigningBlock = buildV2SigningBlock(
             apkDigest = finalDigest,
             algoId = algoIdRsaSha256,
@@ -618,7 +604,7 @@ class ApkSignerAndBuilder(private val context: Context) {
             privateKey = privateKey
         )
 
-        // Ensure updatedEocd matches exact finalSigningBlock size
+        val updatedEocd = eocdBytes.copyOf()
         ByteBuffer.wrap(updatedEocd).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(16, (cdOffset + finalSigningBlock.size).toInt())
 

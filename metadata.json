@@ -1,0 +1,6 @@
+{
+  "name": "ModForge",
+  "description": "Estudio profesional para inspeccionar APKs, editar recursos, parches binarios y compilar mods firmados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

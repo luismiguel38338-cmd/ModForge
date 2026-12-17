@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">ModForge</string>
+    <string name="nav_projects">Proyectos</string>
+    <string name="nav_inspector">Inspector</string>
+    <string name="nav_workbench">Taller</string>
+    <string name="nav_build">Compilar</string>
+    <string name="action_import_apk">Importar APK</string>
+    <string name="action_load_sandbox">APK Sandbox</string>
+    <string name="action_export_apk">Guardar APK</string>
+    <string name="action_share">Compartir</string>
+    <string name="empty_projects_title">Tu taller está listo</string>
+    <string name="empty_projects_subtitle">Importa cualquier archivo .apk desde tu dispositivo o prueba el APK Sandbox incluido para crear tu primer mod.</string>
+    <string name="play_compliance_note">ModForge opera localmente sobre archivos APK seleccionados por el usuario mediante Storage Access Framework, sin permisos invasivos ni ejecución dinámica de código.</string>
+</resources>
